@@ -417,12 +417,15 @@ MODAIS E FORMULARIOS
 }
 
 .grupo_formulario input, .grupo_formulario select, .grupo_formulario textarea {
+    width: 100%;
+    max-width: 100%;
     padding: 0.625rem 0.75rem;
     border: 1px solid var(--cor_borda);
     border-radius: 0.375rem;
     font-size: 0.875rem;
     color: var(--cor_texto);
     background-color: var(--cor_branco);
+    resize: none;
 }
 
 .grupo_formulario input:focus, .grupo_formulario select:focus, .grupo_formulario textarea:focus {
