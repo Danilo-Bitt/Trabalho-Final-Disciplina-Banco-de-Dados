@@ -1,4 +1,5 @@
-const UsuarioModel = require('../models/UsuarioModel');
+const db = require('../config/database');
+const bcrypt = require('bcryptjs');
 
 class AuthController {
   static async login(req, res, next) {
@@ -9,12 +10,21 @@ class AuthController {
         return res.status(400).json({ erro: 'Login e senha são obrigatórios' });
       }
 
-      const usuario = await UsuarioModel.buscarPorLogin(login);
+      const [rows] = await db.query('SELECT * FROM usuario WHERE login = ?', [login]);
+      const usuario = rows[0] || null;
+
       if (!usuario) {
         return res.status(401).json({ erro: 'Usuário ou senha inválidos' });
       }
 
-      const senhaValida = await UsuarioModel.verificarSenha(senha, usuario.senha);
+      let senhaValida = false;
+      if (usuario.senha && (usuario.senha.startsWith('$2a$') || usuario.senha.startsWith('$2b$'))) {
+        senhaValida = await bcrypt.compare(senha, usuario.senha);
+      } else {
+        // Fallback de compatibilidade para senhas legadas em texto puro
+        senhaValida = senha === usuario.senha;
+      }
+
       if (!senhaValida) {
         return res.status(401).json({ erro: 'Usuário ou senha inválidos' });
       }

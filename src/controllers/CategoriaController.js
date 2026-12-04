@@ -1,9 +1,9 @@
-const CategoriaModel = require('../models/CategoriaModel');
+const db = require('../config/database');
 
 class CategoriaController {
   static async listar(req, res, next) {
     try {
-      const categorias = await CategoriaModel.listarTodos();
+      const [categorias] = await db.query('SELECT * FROM categoria ORDER BY nome ASC');
       return res.status(200).json(categorias);
     } catch (error) {
       next(error);
@@ -13,7 +13,9 @@ class CategoriaController {
   static async buscarPorId(req, res, next) {
     try {
       const { id } = req.params;
-      const categoria = await CategoriaModel.buscarPorId(id);
+      const [rows] = await db.query('SELECT * FROM categoria WHERE idcategoria = ?', [id]);
+      const categoria = rows[0] || null;
+
       if (!categoria) {
         return res.status(404).json({ erro: 'Categoria não encontrada' });
       }
@@ -30,8 +32,16 @@ class CategoriaController {
         return res.status(400).json({ erro: 'O nome da categoria é obrigatório' });
       }
 
-      const nova = await CategoriaModel.criar({ nome, descricao });
-      return res.status(201).json(nova);
+      const [result] = await db.query(
+        'INSERT INTO categoria (nome, descricao) VALUES (?, ?)',
+        [nome, descricao || null]
+      );
+
+      return res.status(201).json({
+        idcategoria: result.insertId,
+        nome,
+        descricao
+      });
     } catch (error) {
       next(error);
     }
@@ -46,8 +56,12 @@ class CategoriaController {
         return res.status(400).json({ erro: 'O nome da categoria é obrigatório' });
       }
 
-      const atualizado = await CategoriaModel.atualizar(id, { nome, descricao });
-      if (!atualizado) {
+      const [result] = await db.query(
+        'UPDATE categoria SET nome = ?, descricao = ? WHERE idcategoria = ?',
+        [nome, descricao || null, id]
+      );
+
+      if (result.affectedRows === 0) {
         return res.status(404).json({ erro: 'Categoria não encontrada para atualização' });
       }
 
@@ -60,8 +74,9 @@ class CategoriaController {
   static async deletar(req, res, next) {
     try {
       const { id } = req.params;
-      const deletado = await CategoriaModel.deletar(id);
-      if (!deletado) {
+      const [result] = await db.query('DELETE FROM categoria WHERE idcategoria = ?', [id]);
+
+      if (result.affectedRows === 0) {
         return res.status(404).json({ erro: 'Categoria não encontrada' });
       }
       return res.status(200).json({ mensagem: 'Categoria excluída com sucesso' });

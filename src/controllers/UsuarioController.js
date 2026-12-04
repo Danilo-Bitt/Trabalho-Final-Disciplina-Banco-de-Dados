@@ -1,10 +1,27 @@
-const UsuarioModel = require('../models/UsuarioModel');
+const db = require('../config/database');
+const bcrypt = require('bcryptjs');
 
 class UsuarioController {
   static async listar(req, res, next) {
     try {
       const { busca, cargo } = req.query;
-      const usuarios = await UsuarioModel.listarTodos({ busca, cargo });
+
+      let sql = 'SELECT idusuario, nome_usuario, cargo, login FROM usuario WHERE 1=1';
+      const params = [];
+
+      if (busca) {
+        sql += ' AND (nome_usuario LIKE ? OR login LIKE ?)';
+        params.push(`%${busca}%`, `%${busca}%`);
+      }
+
+      if (cargo) {
+        sql += ' AND cargo = ?';
+        params.push(cargo);
+      }
+
+      sql += ' ORDER BY nome_usuario ASC';
+
+      const [usuarios] = await db.query(sql, params);
       return res.status(200).json(usuarios);
     } catch (error) {
       next(error);
@@ -14,7 +31,12 @@ class UsuarioController {
   static async buscarPorId(req, res, next) {
     try {
       const { id } = req.params;
-      const usuario = await UsuarioModel.buscarPorId(id);
+      const [rows] = await db.query(
+        'SELECT idusuario, nome_usuario, cargo, login FROM usuario WHERE idusuario = ?',
+        [id]
+      );
+      const usuario = rows[0] || null;
+
       if (!usuario) {
         return res.status(404).json({ erro: 'Usuário não encontrado' });
       }
@@ -34,12 +56,19 @@ class UsuarioController {
         });
       }
 
-      const novo = await UsuarioModel.criar({ nome_usuario, cargo, login, senha });
+      const saltRounds = 10;
+      const senhaHash = await bcrypt.hash(senha, saltRounds);
+
+      const [result] = await db.query(
+        'INSERT INTO usuario (nome_usuario, cargo, login, senha) VALUES (?, ?, ?, ?)',
+        [nome_usuario, cargo, login, senhaHash]
+      );
+
       return res.status(201).json({
-        idusuario: novo.idusuario,
-        nome_usuario: novo.nome_usuario,
-        cargo: novo.cargo,
-        login: novo.login,
+        idusuario: result.insertId,
+        nome_usuario,
+        cargo,
+        login,
         mensagem: 'Usuário cadastrado com sucesso'
       });
     } catch (error) {
@@ -58,14 +87,23 @@ class UsuarioController {
         });
       }
 
-      const atualizado = await UsuarioModel.atualizar(id, {
-        nome_usuario,
-        cargo,
-        login,
-        senha
-      });
+      let result;
+      if (senha && senha.trim() !== '') {
+        const saltRounds = 10;
+        const senhaHash = await bcrypt.hash(senha, saltRounds);
 
-      if (!atualizado) {
+        [result] = await db.query(
+          'UPDATE usuario SET nome_usuario = ?, cargo = ?, login = ?, senha = ? WHERE idusuario = ?',
+          [nome_usuario, cargo, login, senhaHash, id]
+        );
+      } else {
+        [result] = await db.query(
+          'UPDATE usuario SET nome_usuario = ?, cargo = ?, login = ? WHERE idusuario = ?',
+          [nome_usuario, cargo, login, id]
+        );
+      }
+
+      if (result.affectedRows === 0) {
         return res.status(404).json({ erro: 'Usuário não encontrado para atualização' });
       }
 
@@ -78,8 +116,9 @@ class UsuarioController {
   static async deletar(req, res, next) {
     try {
       const { id } = req.params;
-      const deletado = await UsuarioModel.deletar(id);
-      if (!deletado) {
+      const [result] = await db.query('DELETE FROM usuario WHERE idusuario = ?', [id]);
+
+      if (result.affectedRows === 0) {
         return res.status(404).json({ erro: 'Usuário não encontrado' });
       }
       return res.status(200).json({ mensagem: 'Usuário excluído com sucesso' });
